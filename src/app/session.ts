@@ -22,6 +22,7 @@ import {
 import { GithubSource } from '../blog/github'
 import { FolderSource } from '../blog/folder'
 import { readTrip } from '../blog/importTrip'
+import { GithubPublisher, type PublishMode, type PublishResult } from '../blog/githubPublish'
 import { loadHandle, hasPermission, requestPermission, saveHandle } from '../blog/folderHandles'
 import {
   findConflicts,
@@ -246,6 +247,48 @@ export async function writeToFolder(): Promise<
   recordSync(files)
   await refreshBlogInfo()
   return { written, warnings }
+}
+
+// --- Publishing to GitHub ----------------------------------------------------------------------
+
+const modeKey = () => `sgeditor:publishMode:${connection.value.id}`
+const readMode = (): PublishMode => {
+  const v = localStorage.getItem(modeKey())
+  return v === 'branch' || v === 'direct' ? v : 'pr'
+}
+export const publishMode = ref<PublishMode>(readMode())
+watch(connection, () => (publishMode.value = readMode()))
+export function setPublishMode(mode: PublishMode) {
+  publishMode.value = mode
+  localStorage.setItem(modeKey(), mode)
+}
+
+/** Commit the trip (files, new photos, allTrips entry) to the connected GitHub repo in one commit. */
+export async function publishTrip(): Promise<
+  { result: PublishResult; warnings: string[] } | undefined
+> {
+  const conn = connection.value
+  const post = current.post
+  if (!post) return
+  if (conn.kind !== 'github') throw new Error('Connect a GitHub repo to publish')
+  const source = new GithubSource(conn)
+  const { files, warnings } = await generate(true)
+  const have = new Set(await source.listPaths())
+  const skip = new Set(
+    [...files.keys()].filter((p) => /\/(images|videos)\//.test(p) && have.has(p))
+  )
+  const result = await new GithubPublisher(conn).publish({
+    tripId: post.trip.id,
+    tripName: post.trip.name,
+    files,
+    skip,
+    mode: publishMode.value,
+    notes: warnings,
+    isNewTrip: !blogInfo.value?.existingTripIds.includes(post.trip.id)
+  })
+  recordSync(files)
+  if (result.mode === 'direct') await refreshBlogInfo()
+  return { result, warnings }
 }
 
 // --- Importing a trip from the blog ---------------------------------------------------------

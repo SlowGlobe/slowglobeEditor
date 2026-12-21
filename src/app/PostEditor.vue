@@ -8,9 +8,13 @@ import {
   current,
   engineMismatch,
   exportZip,
+  publishMode,
+  publishTrip,
   saving,
+  setPublishMode,
   writeToFolder
 } from './session'
+import type { PublishMode, PublishResult } from '../blog/githubPublish'
 import {
   isKnownBlock,
   type Block,
@@ -128,6 +132,27 @@ async function confirmOverwrite(): Promise<boolean> {
   )
 }
 
+const publishing = ref(false)
+const published = ref<PublishResult>()
+
+async function publish() {
+  error.value = ''
+  warnings.value = []
+  published.value = undefined
+  publishing.value = true
+  try {
+    if (!(await confirmOverwrite())) return
+    const out = await publishTrip()
+    if (!out) return
+    published.value = out.result
+    warnings.value = out.warnings
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    publishing.value = false
+  }
+}
+
 async function toFolder() {
   error.value = ''
   warnings.value = []
@@ -177,6 +202,13 @@ async function download() {
       </p>
       <p v-for="w in warnings" :key="w" class="warn">{{ w }}</p>
       <p v-if="error" class="warn">{{ error }}</p>
+      <p v-if="published" data-test="published">
+        Published {{ published.written.length }} files to <strong>{{ published.branch }}</strong>.
+        <a v-if="published.prUrl" :href="published.prUrl" target="_blank" rel="noopener"
+          >Open the pull request</a
+        >
+        <a v-else :href="published.commitUrl" target="_blank" rel="noopener">View the commit</a>
+      </p>
 
       <div class="row">
         <label>Title <input v-model="current.post.trip.name" /></label>
@@ -264,6 +296,21 @@ async function download() {
       </div>
       <p class="row">
         <button class="primary" data-test="export" @click="download">Export zip</button>
+        <template v-if="connection.kind === 'github'">
+          <button class="primary" data-test="publish" :disabled="publishing" @click="publish">
+            {{ publishing ? 'Publishing…' : 'Publish' }}
+          </button>
+          <select
+            :value="publishMode"
+            data-test="publish-mode"
+            aria-label="Publish target"
+            @change="setPublishMode(($event.target as HTMLSelectElement).value as PublishMode)"
+          >
+            <option value="pr">New branch + pull request</option>
+            <option value="branch">New branch only</option>
+            <option value="direct">Straight onto {{ connection.branch }}</option>
+          </select>
+        </template>
         <button
           v-if="connection.kind === 'folder'"
           class="primary"

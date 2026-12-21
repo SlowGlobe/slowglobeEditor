@@ -13,6 +13,7 @@ for (const f of ['demoTrip.ts', '(TripDemotrip).vue', 'geometry.geojson'])
 for (const f of readdirSync(join(demo, 'images')))
   put(`trips/demoTrip/images/${f}`, readFileSync(join(demo, 'images', f)))
 
+const writes = []
 const cors = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': '*',
@@ -33,6 +34,23 @@ await page.route('https://api.github.com/**', async (route) => {
   const url = new URL(req.url())
   const m = /^\/repos\/me\/blog\/(.*)$/.exec(url.pathname)
   const rest = m ? decodeURIComponent(m[1]) : ''
+  if (req.method() !== 'GET') {
+    writes.push(`${req.method()} ${rest}`)
+    const j = (json, status = 201) => route.fulfill({ status, headers: cors, json })
+    if (rest === 'git/blobs') return j({ sha: 'blob' + writes.length })
+    if (rest === 'git/trees') return j({ sha: 'tree1' })
+    if (rest === 'git/commits') return j({ sha: 'commit1', html_url: 'https://example.test/c/1' })
+    if (rest === 'git/refs') return j({})
+    if (rest === 'pulls') return j({ html_url: 'https://example.test/pull/7' })
+    return j({})
+  }
+  if (rest === 'git/ref/heads/main')
+    return route.fulfill({ status: 200, headers: cors, json: { object: { sha: 'base1' } } })
+  if (rest === 'git/commits/base1')
+    return route.fulfill({ status: 200, headers: cors, json: { tree: { sha: 'tree0' } } })
+  if (rest.startsWith('git/ref/heads/editor/'))
+    return route.fulfill({ status: 404, headers: cors, json: {} })
+  if (rest.startsWith('pulls')) return route.fulfill({ status: 200, headers: cors, json: [] })
   if (rest.startsWith('git/trees/'))
     return route.fulfill({
       status: 200,
@@ -141,6 +159,27 @@ check(
     vue2.includes('<TLMapWindow')
 )
 
+// Publish: one commit on a new branch, then a pull request.
+put(vuePath, readFileSync(join(demo, '(TripDemotrip).vue'))) // blog back to what was imported
+out = undefined
+await page.click('[data-test=publish]')
+await page.waitForSelector('[data-test=published]', { timeout: 20000 })
+const pubText = await page.locator('[data-test=published]').textContent()
+check('publish reports the branch', pubText.includes('editor/demoTrip'), pubText)
+check(
+  'publish links the pull request',
+  (await page.locator('[data-test=published] a').getAttribute('href')) ===
+    'https://example.test/pull/7'
+)
+check(
+  'publish makes one commit and one pull request',
+  writes.filter((w) => w === 'POST git/commits').length === 1 && writes.includes('POST pulls')
+)
+check(
+  'photos already in the blog are not uploaded again',
+  writes.filter((w) => w === 'POST git/blobs').length < 6,
+  String(writes.filter((w) => w === 'POST git/blobs').length)
+)
 const bad = ignoreErrors(errors)
 check('no page errors', bad.length === 0, bad.join(' | '))
 await browser.close()

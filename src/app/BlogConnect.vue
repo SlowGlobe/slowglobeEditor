@@ -78,7 +78,7 @@ async function add() {
       <small class="hint">The branch to read the blog from. Usually main.</small>
     </label>
     <label>
-      Fine-grained token (contents: read)
+      Fine-grained token (contents: read and write)
       <input
         v-model="form.token"
         type="password"
@@ -88,7 +88,8 @@ async function add() {
       />
       <small class="hint">
         Create one at GitHub → Settings → Developer settings → Fine-grained tokens. Limit it to this
-        repo with the Contents: Read-only permission.
+        repo with Contents: Read and write (reading is enough to open posts; publishing needs
+        write). Add Pull requests: Read and write to publish as a pull request.
       </small>
     </label>
     <p class="muted">The token is stored only in this browser.</p>
