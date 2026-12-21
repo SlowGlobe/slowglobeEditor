@@ -41,3 +41,7 @@ logo/oldVersions
 
 .eslintcache
 
+
+dist-smoke
+dev-dist
+tests/e2e/*.png

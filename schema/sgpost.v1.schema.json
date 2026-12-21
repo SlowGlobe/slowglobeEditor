@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slowglobe.dev/schema/sgpost.v1.schema.json",
+  "title": "Slow Globe post draft (sgpost v1)",
+  "type": "object",
+  "required": ["format", "version", "engine", "trip", "media", "blocks"],
+  "properties": {
+    "format": { "const": "sgpost" },
+    "version": { "const": 1 },
+    "engine": { "type": "string", "description": "Engine commit the draft was written against." },
+    "trip": {
+      "type": "object",
+      "required": ["id", "name", "date", "locationText", "overview"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*$" },
+        "name": { "type": "string" },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "locationText": { "type": "string" },
+        "headerImage": { "$ref": "#/$defs/mediaId" },
+        "overview": {
+          "type": "object",
+          "required": ["center", "zoom"],
+          "properties": { "center": { "$ref": "#/$defs/lngLat" }, "zoom": { "type": "number" } },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": true
+    },
+    "geometry": {
+      "type": "object",
+      "required": ["file"],
+      "properties": { "file": { "type": "string" } },
+      "additionalProperties": true
+    },
+    "media": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/mediaId" },
+      "additionalProperties": { "$ref": "#/$defs/mediaItem" }
+    },
+    "blocks": { "type": "array", "items": { "$ref": "#/$defs/block" } }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "blockId": { "type": "string", "pattern": "^b_[A-Za-z0-9_]{3,40}$" },
+    "mediaId": { "type": "string", "pattern": "^m_[A-Za-z0-9_]{3,40}$" },
+    "featureId": { "type": "string", "pattern": "^f_[A-Za-z0-9_]{3,40}$" },
+    "lngLat": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "satellite": { "oneOf": [{ "type": "boolean" }, { "const": "contours" }] },
+    "mediaItem": {
+      "type": "object",
+      "required": ["file", "kind"],
+      "properties": {
+        "file": { "type": "string", "minLength": 1, "not": { "pattern": "[\\\\/]" } },
+        "kind": { "enum": ["image", "video"] },
+        "takenAt": { "type": "string" },
+        "coords": { "$ref": "#/$defs/lngLat" },
+        "coordsSource": { "enum": ["exif", "track", "manual"] },
+        "caption": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "galleryItem": {
+      "oneOf": [
+        { "$ref": "#/$defs/mediaId" },
+        {
+          "type": "object",
+          "required": ["media"],
+          "properties": {
+            "media": { "$ref": "#/$defs/mediaId" },
+            "caption": { "type": "string" },
+            "coords": { "$ref": "#/$defs/lngLat" }
+          },
+          "additionalProperties": true
+        }
+      ]
+    },
+    "block": {
+      "description": "Unknown block types are allowed and must be preserved.",
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": { "id": { "$ref": "#/$defs/blockId" }, "type": { "type": "string" } },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "text" } } },
+          "then": { "required": ["html"], "properties": { "html": { "type": "string" } } }
+        },
+        {
+          "if": { "properties": { "type": { "enum": ["gallery", "photo"] } } },
+          "then": {
+            "required": ["items"],
+            "properties": {
+              "items": { "type": "array", "items": { "$ref": "#/$defs/galleryItem" } },
+              "addPhotosToMap": { "type": "boolean" },
+              "smallThumbnails": { "type": "boolean" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "mapCutout" } } },
+          "then": {
+            "properties": {
+              "fit": {
+                "oneOf": [
+                  { "const": "all" },
+                  {
+                    "type": "object",
+                    "required": ["features"],
+                    "properties": {
+                      "features": { "type": "array", "items": { "$ref": "#/$defs/featureId" } }
+                    }
+                  }
+                ]
+              },
+              "reveal": {
+                "oneOf": [
+                  { "type": "number" },
+                  { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+                  {
+                    "type": "object",
+                    "required": ["order"],
+                    "properties": {
+                      "order": { "type": "number" },
+                      "onlyCurrent": { "type": "boolean" }
+                    }
+                  }
+                ]
+              },
+              "camera": {
+                "type": "object",
+                "properties": {
+                  "center": { "$ref": "#/$defs/lngLat" },
+                  "zoom": { "type": "number" },
+                  "pitch": { "type": "number" },
+                  "bearing": { "type": "number" }
+                }
+              },
+              "satellite": { "$ref": "#/$defs/satellite" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "mapOrbit" } } },
+          "then": {
+            "anyOf": [{ "required": ["center"] }, { "required": ["point"] }],
+            "properties": {
+              "center": { "$ref": "#/$defs/lngLat" },
+              "point": { "$ref": "#/$defs/featureId" },
+              "satellite": { "$ref": "#/$defs/satellite" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "mapFollow" } } },
+          "then": {
+            "required": ["feature"],
+            "properties": {
+              "feature": { "$ref": "#/$defs/featureId" },
+              "satellite": { "$ref": "#/$defs/satellite" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "embed" } } },
+          "then": {
+            "required": ["provider", "url"],
+            "properties": {
+              "provider": { "enum": ["spotify", "bandcamp"] },
+              "url": { "type": "string" },
+              "small": { "type": "boolean" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "raw" } } },
+          "then": {
+            "required": ["vue"],
+            "properties": {
+              "vue": { "type": "string" },
+              "imports": { "type": "array", "items": { "type": "string" } },
+              "script": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      ],
+      "additionalProperties": true
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "extends": "@tsconfig/node24/tsconfig.json",
+  "include": ["vite.config.ts", "vitest.config.ts", "tests/**/*.ts", "env.d.ts"],
+  "exclude": ["tests/__golden__"],
+  "compilerOptions": {
+    "noEmit": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "types": ["node", "vite/client"],
+    "resolveJsonModule": true,
+    "noUncheckedIndexedAccess": true,
+    "paths": { "@/*": ["./engine/src/*"], "~/*": ["./src/engine-stub/*"] }
+  }
+}

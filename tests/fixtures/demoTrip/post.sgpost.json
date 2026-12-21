@@ -1,0 +1,149 @@
+{
+  "format": "sgpost",
+  "version": 1,
+  "engine": "4dd5939",
+  "trip": {
+    "id": "demoTrip",
+    "name": "An Example Trip",
+    "date": "2025-01-01",
+    "locationText": "Stockholm, Sweden",
+    "headerImage": "m_20240922_172726",
+    "overview": {
+      "center": [
+        18.068637908878713,
+        59.324562372407144
+      ],
+      "zoom": 7
+    }
+  },
+  "geometry": {
+    "file": "geometry.geojson"
+  },
+  "media": {
+    "m_20240906_112409": {
+      "file": "20240906_112409.jpg",
+      "kind": "image",
+      "takenAt": "2024-09-06T11:24:09"
+    },
+    "m_20240906_104119": {
+      "file": "20240906_104119.jpg",
+      "kind": "image",
+      "takenAt": "2024-09-06T10:41:19",
+      "coords": [
+        42.3978,
+        41.41228
+      ],
+      "coordsSource": "manual",
+      "caption": "This image has a caption. Images can also have locations on the map. Just need to add coords, and add add-photos-to-map to the gallery"
+    },
+    "m_20240922_172726": {
+      "file": "20240922_172726-3.jpg",
+      "kind": "image",
+      "takenAt": "2024-09-22T17:27:26"
+    }
+  },
+  "blocks": [
+    {
+      "id": "b_he01",
+      "type": "header"
+    },
+    {
+      "id": "b_te02",
+      "type": "text",
+      "html": "<p>This is an example trip. It shows some of the things you can do.</p><p> You can create a new trip by running <em>npm run create-trip</em> and answering the questions. </p><p> The first thing we did is fly to Sweden. (You can download flight paths from FlightAware as KML, and then convert them using the tools included. Read the readme for more information.) Once you have the geometry as geojson, you can put it in the <em>geometry.geojson</em> file inside the trip you created. </p>"
+    },
+    {
+      "id": "b_ma03",
+      "type": "mapCutout",
+      "fit": "all"
+    },
+    {
+      "id": "b_ga04",
+      "type": "gallery",
+      "items": [
+        "m_20240906_112409",
+        {
+          "media": "m_20240906_104119"
+        }
+      ],
+      "addPhotosToMap": true
+    },
+    {
+      "id": "b_te05",
+      "type": "text",
+      "html": "<p> The gallery component is simple, and can take a list of image names or objects. Use objects if you want to add a caption or location to an image. Images should be in the <em>images</em> folder of a trip ie: <em>demoTrip/images/20240906_112409.jpg</em>. You can also use videos in .m4v format. Videos can be optimised for the web using the <em>npm run encode-video</em> script, which will automatically optimise any video that doesn't start with <em>o_</em>. </p><p> The second thing we did is catch a train. I tend to use <a href=\"https://signal.eu.org/osm\">signal.eu.org/osm</a> to find the train route and download it as a geojson. In the below window, we only fit the train route to the map with the <em>fit-only-to-indexes</em> option. </p>"
+    },
+    {
+      "id": "b_ma06",
+      "type": "mapCutout",
+      "fit": {
+        "features": [
+          "f_train"
+        ]
+      }
+    },
+    {
+      "id": "b_te07",
+      "type": "text",
+      "html": "<p> The third thing we did was hike up a mountain. We can show the mountain with the Orbit view. We can also switch on the satellite layers if we want to. We can also control the orbit pitch. </p>"
+    },
+    {
+      "id": "b_ma08",
+      "type": "mapOrbit",
+      "center": [
+        86.925,
+        27.9881
+      ],
+      "satellite": true,
+      "pitch": 50
+    },
+    {
+      "id": "b_te09",
+      "type": "text",
+      "html": "<p> Before I climbed Mt Everest, I listened to my favourite song get me in the mood. You can embed songs from Spotify or Bandcamp. You can get the url from the sharing link for the song, just remove the start and end of the url. </p>"
+    },
+    {
+      "id": "b_em10",
+      "type": "embed",
+      "provider": "spotify",
+      "url": "track/54h1RKrrFJDsNOfhwmqu9o",
+      "small": true
+    },
+    {
+      "id": "b_te11",
+      "type": "text",
+      "html": "<p> Here's my whole hike. I can also hide the other parts of my journey that haven't happened yet in the story using the reveal option. This requires me to add the 'order' property to my geojson, which is completely arbitary (ie. not tied to the index of the feature). You don't need to include the order property if you're not using the reveal option at all, but if you use it anywhere on the page it needs to be included in all the features. </p><p>We're also showing contour lines and hillshading in the view below.</p>"
+    },
+    {
+      "id": "b_ma12",
+      "type": "mapCutout",
+      "fit": {
+        "features": [
+          "f_everest"
+        ]
+      },
+      "reveal": 2,
+      "satellite": "contours"
+    },
+    {
+      "id": "b_te13",
+      "type": "text",
+      "html": "<p>We can also follow a path, useful for showing a hike for example.</p>"
+    },
+    {
+      "id": "b_ma14",
+      "type": "mapFollow",
+      "feature": "f_everest",
+      "follow": true,
+      "overview": false,
+      "satellite": true,
+      "followZoom": 13,
+      "noPreScroll": true
+    },
+    {
+      "id": "b_te15",
+      "type": "text",
+      "html": "<p> That's it for this demo trip. Find more examples by looking through published blogs. </p>"
+    }
+  ]
+}

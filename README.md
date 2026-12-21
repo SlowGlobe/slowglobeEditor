@@ -1,47 +1,29 @@
-# slowglobe
+# Slow Globe editor
 
-A map and photo based blogging engine. Check out the demo at [slowglobetemplatedemo.pages.dev](https://slowglobetemplatedemo.pages.dev/)
+A static Vue app for writing Slow Globe posts in the browser. It stores drafts as `sgpost` JSON and turns them into the files a SlowGlobe blog already uses (`<id>.ts`, `(Trip<Id>).vue`, `geometry.geojson`, `images/`, an `allTrips.ts` entry). See the architecture doc for the full plan.
 
-## Requirements
+## Layout
 
-[VSCode](https://code.visualstudio.com/) + Nodejs + npm.
+| Path | What |
+| --- | --- |
+| `src/core` | Pure TypeScript, no DOM: draft types, ids, the transpiler (`toTripFiles`), Prettier formatting, component registry |
+| `src/storage` | `DraftStore` interface, `LocalStore` (IndexedDB + OPFS), debounced autosave |
+| `src/blog` | Blog connections (GitHub repo, folder) and read-only blog sources |
+| `src/export` | Zip export |
+| `src/app` | The Vue UI shell |
+| `src/engine-stub` | Empty `allTrips`; `~` points here so engine build-time imports resolve to nothing |
+| `schema/sgpost.v1.schema.json` | JSON Schema for the draft format |
+| `engine/` | The SlowGlobe engine submodule. `@` points at `engine/src` |
+| `trips/` | The template's demo trip, used as the transpiler's reference output |
 
-Using Eslint with prettier as formatter.
-
-ffmpeg is required if using the video optimisation tools.
-To install this, open a cmd prompt and type 'winget install ffmpeg'
-
-## Project Setup
-
-The engine folder is the backend of this project, and will be cloned as a submodule, but your content lives in the separate `trips` folder.
-There are scripts to generate trips. `npm run create-trip` will generate a new trip, just follow the prompts.
-
-### Install and Start
-
-Fork your own copy of this template repo, clone it, and then run the following commands.
+## Commands
 
 ```sh
-git submodule init
-git submodule update
-
 npm install
-npm run dev
+npm run dev          # editor on localhost
+npm test             # transpiler, schema, storage, blog tests
+npm run type-check
+npm run build
 ```
 
-### Lint with [ESLint](https://eslint.org/)
-
-```sh
-npm run lint
-```
-
-## Images and Videos
-
-Images are stored in the `images` folder of the relevant trip. They are compressed with vite-imagetools, and on build, two versions are created, the thumbnail and original.
-
-Videos are stored in the `videos` folder of the relevant trip. We need to both compress and create a thumbnail for the video, and vite cannot do this natively, so we use the `encode-video` script to do this.
-
-To use, place videos into the `videos` folder in the trip, and run `npm run encode-video`. It will move the original files to the `source_files` folder (not committed), and create the new files with the prefix `o_` (optimised). If you want to crop the video, you should do that before optimising.
-
-## Updating
-
-When changes are made to the template project, you can integrate them by running `git pull https://github.com/SlowGlobe/slowglobeTemplate.git main` in your fork. You can also update the 'engine' backend code independently, but there is no guarantee of backwards compatibility that way.
+The engine has a content provider (`engine/src/functions/sgContent.ts`). By default it changes nothing; the editor registers its own with `setSgContent` to preview drafts with the real components.

@@ -22,7 +22,9 @@ export default defineConfigWithVueTs(
   // Project-specific rule customizations (placed last so it overrides plugin defaults)
   {
     rules: {
-      'vue/multi-word-component-names': 'off'
+      'vue/multi-word-component-names': 'off',
+      // Drafts are plain reactive data edited in place; blocks are passed down and mutated on purpose.
+      'vue/no-mutating-props': 'off'
     }
   }
 )
