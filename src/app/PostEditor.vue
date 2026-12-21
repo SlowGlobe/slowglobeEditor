@@ -1,8 +1,23 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { newBlock } from './blocks'
-import { blogInfo, current, engineMismatch, exportZip, saving } from './session'
-import { isKnownBlock, type Block, type GalleryBlock, type TextBlock } from '../core/types'
+import {
+  blogInfo,
+  checkOverwrite,
+  connection,
+  current,
+  engineMismatch,
+  exportZip,
+  saving,
+  writeToFolder
+} from './session'
+import {
+  isKnownBlock,
+  type Block,
+  type GalleryBlock,
+  type TextBlock,
+  type TimelineBlock
+} from '../core/types'
 import { isGallery, isText, mergeTextWithNext, removeBlock } from '../core/gallery'
 import { newBlockId } from '../core/ids'
 import TextBlockEditor from './TextBlockEditor.vue'
@@ -11,6 +26,7 @@ import PhotoTray from './PhotoTray.vue'
 import PreviewFrame from './PreviewFrame.vue'
 import GeometryPanel from './GeometryPanel.vue'
 import MapBlockEditor from './MapBlockEditor.vue'
+import TimelineBlockEditor from './TimelineBlockEditor.vue'
 import { isLine } from '../core/geo/lines'
 
 const warnings = ref<string[]>([])
@@ -29,6 +45,7 @@ const BLOCK_LABELS: Record<string, string> = {
   mapOrbit: 'Map: orbit',
   mapFollow: 'Map: follow',
   embed: 'Music embed',
+  timeline: 'Timeline',
   raw: 'Raw Vue'
 }
 const blockLabel = (type: string) =>
@@ -43,6 +60,7 @@ const INSERTABLE = [
   ['mapOrbit', 'Map: orbit'],
   ['mapFollow', 'Map: follow'],
   ['embed', 'Music embed'],
+  ['timeline', 'Timeline'],
   ['raw', 'Raw Vue']
 ] as const
 
@@ -87,9 +105,46 @@ function replaceFromJson(i: number, text: string) {
 
 const hasMediaKind = (b: Block): b is GalleryBlock => isGallery(b)
 
+/** Ask before writing over files that were changed in the blog since this draft last saw them. */
+async function confirmOverwrite(): Promise<boolean> {
+  let conflicts
+  try {
+    conflicts = await checkOverwrite()
+  } catch (e) {
+    // Can't reach the blog to compare: say so, and let the user decide rather than blocking the export.
+    return confirm(
+      `Could not check the blog for newer edits (${(e as Error).message}). Export anyway?`
+    )
+  }
+  if (!conflicts.length) return true
+  const list = conflicts
+    .map(
+      (c) =>
+        `• ${c.path}${c.reason === 'untracked' ? ' (exists, never synced from this draft)' : ' (edited in the blog since you last synced)'}`
+    )
+    .join('\n')
+  return confirm(
+    `These files in the blog differ from this draft and will be overwritten:\n\n${list}\n\nOverwrite them?`
+  )
+}
+
+async function toFolder() {
+  error.value = ''
+  warnings.value = []
+  try {
+    if (!(await confirmOverwrite())) return
+    const out = await writeToFolder()
+    if (!out) return
+    warnings.value = [`Wrote ${out.written.length} files into the blog folder.`, ...out.warnings]
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+}
+
 async function download() {
   error.value = ''
   try {
+    if (!(await confirmOverwrite())) return
     const out = await exportZip()
     if (!out) return
     warnings.value = out.warnings
@@ -178,6 +233,10 @@ async function download() {
             v-else-if="['mapCutout', 'mapOrbit', 'mapFollow', 'embed'].includes(block.type)"
             :block="block as never"
           />
+          <TimelineBlockEditor
+            v-else-if="block.type === 'timeline'"
+            :block="block as TimelineBlock"
+          />
           <p v-else-if="block.type === 'dayBreak'" class="muted" style="margin: 0">
             ⁂ A pause between days.
           </p>
@@ -203,7 +262,17 @@ async function download() {
           <option v-for="[v, label] in INSERTABLE" :key="v" :value="v">{{ label }}</option>
         </select>
       </div>
-      <p><button class="primary" data-test="export" @click="download">Export zip</button></p>
+      <p class="row">
+        <button class="primary" data-test="export" @click="download">Export zip</button>
+        <button
+          v-if="connection.kind === 'folder'"
+          class="primary"
+          data-test="write-folder"
+          @click="toFolder"
+        >
+          Write to blog folder
+        </button>
+      </p>
     </div>
 
     <aside class="panel">

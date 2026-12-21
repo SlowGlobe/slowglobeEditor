@@ -15,6 +15,11 @@ export interface SgPost {
   engine: string
   trip: TripMeta
   geometry?: { file: string }
+  /**
+   * Hashes of each blog file as the editor last knew it (read at import, or written at export), newest
+   * last. A blog file matching none of them was edited elsewhere.
+   */
+  sync?: { files: Record<string, string[]> }
   media: Record<MediaId, MediaItem>
   blocks: Block[]
 }
@@ -112,6 +117,37 @@ export interface EmbedBlock extends BlockBase {
   url: string
   small?: boolean
 }
+export type TimelineAspect = 'landscape' | 'portrait' | 'square' | 'pano'
+export type TimelineAttachment = 'pinned' | 'taped' | ''
+export const TIMELINE_ASPECTS: TimelineAspect[] = ['landscape', 'portrait', 'square', 'pano']
+export const TIMELINE_ATTACHMENTS: TimelineAttachment[] = ['', 'taped', 'pinned']
+/** One thing on the timeline's desk. `span` is how many grid columns it takes. */
+export type TimelineItem =
+  | {
+      kind: 'photo'
+      media: MediaId
+      span: number
+      aspect: TimelineAspect
+      caption?: string
+      attachment?: TimelineAttachment
+    }
+  | {
+      kind: 'pin'
+      media: MediaId
+      span: number
+      aspect: TimelineAspect
+      caption?: string
+      coords?: LngLat
+    }
+  | { kind: 'note'; text: string; span: number; date?: string; attachment?: string }
+  | ({ kind: 'map'; span: number } & Pick<
+      MapCutoutBlock,
+      'fit' | 'reveal' | 'camera' | 'satellite'
+    >)
+export interface TimelineBlock extends BlockBase {
+  type: 'timeline'
+  items: TimelineItem[]
+}
 export interface RawBlock extends BlockBase {
   type: 'raw'
   /** Template text, written out verbatim. */
@@ -135,6 +171,7 @@ export type KnownBlock =
   | MapOrbitBlock
   | MapFollowBlock
   | EmbedBlock
+  | TimelineBlock
   | RawBlock
 export type Block = KnownBlock | UnknownBlock
 
@@ -148,6 +185,7 @@ export const KNOWN_BLOCK_TYPES = [
   'mapOrbit',
   'mapFollow',
   'embed',
+  'timeline',
   'raw'
 ] as const
 

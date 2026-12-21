@@ -51,6 +51,19 @@ export class GithubSource implements BlogSource {
     }
   }
 
+  async readBinary(path: string) {
+    try {
+      const res = await this.api(
+        `contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(this.conn.branch)}`,
+        'application/vnd.github.raw+json'
+      )
+      return await res.blob()
+    } catch (e) {
+      if (e instanceof GithubError && e.status === 404) return undefined
+      throw e
+    }
+  }
+
   async engineCommit() {
     try {
       const res = await this.api(`contents/engine?ref=${encodeURIComponent(this.conn.branch)}`)

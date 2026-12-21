@@ -6,7 +6,8 @@ import {
   type GalleryItem,
   type MediaId,
   type SgPost,
-  type TextBlock
+  type TextBlock,
+  type TimelineBlock
 } from './types'
 import { sortMediaIds, type SortMode } from './media'
 
@@ -16,7 +17,11 @@ export const itemMedia = (i: GalleryItem): MediaId => (typeof i === 'string' ? i
 
 export function usedMediaIds(post: SgPost): Set<MediaId> {
   const used = new Set<MediaId>()
-  for (const b of post.blocks) if (isGallery(b)) for (const i of b.items) used.add(itemMedia(i))
+  for (const b of post.blocks) {
+    if (isGallery(b)) for (const i of b.items) used.add(itemMedia(i))
+    if (b.type === 'timeline')
+      for (const it of (b as TimelineBlock).items) if ('media' in it) used.add(it.media)
+  }
   if (post.trip.headerImage) used.add(post.trip.headerImage)
   return used
 }
@@ -111,8 +116,13 @@ export function removeBlock(post: SgPost, blockId: string) {
 export function removeMedia(post: SgPost, mediaId: MediaId) {
   delete post.media[mediaId]
   if (post.trip.headerImage === mediaId) delete post.trip.headerImage
-  for (const b of post.blocks)
+  for (const b of post.blocks) {
     if (isGallery(b)) b.items = b.items.filter((i) => itemMedia(i) !== mediaId)
+    if (b.type === 'timeline') {
+      const t = b as TimelineBlock
+      t.items = t.items.filter((it) => !('media' in it) || it.media !== mediaId)
+    }
+  }
 }
 
 /** Set the caption for one use of a photo, turning a bare id into an override object when needed. */

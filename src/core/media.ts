@@ -1,6 +1,13 @@
 import exifr from 'exifr'
 import { newMediaId } from './ids'
-import type { LngLat, MediaId, MediaItem, SgPost } from './types'
+import type { LngLat, MediaId, MediaItem, SgPost, TimelineAspect } from './types'
+
+/** What shape a photo is, from its pixel size, so a timeline lays it out sensibly. */
+export function aspectFor(m: Pick<MediaItem, 'width' | 'height'> | undefined): TimelineAspect {
+  if (!m?.width || !m.height) return 'landscape'
+  const r = m.width / m.height
+  return r > 2.2 ? 'pano' : r > 1.15 ? 'landscape' : r < 0.87 ? 'portrait' : 'square'
+}
 
 export interface PhotoMeta {
   takenAt?: string

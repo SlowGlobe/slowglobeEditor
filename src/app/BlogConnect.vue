@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
+import { folderPickerSupported } from '../blog/folderHandles'
 import {
   addConnection,
+  addFolderConnection,
   connection,
   connections,
   deleteConnection,
@@ -10,6 +12,17 @@ import {
 
 const adding = ref(false)
 const form = reactive({ owner: '', repo: '', branch: 'main', token: '' })
+
+const folderError = ref('')
+async function addFolder() {
+  folderError.value = ''
+  try {
+    await addFolderConnection()
+  } catch (e) {
+    // Closing the picker is not an error.
+    if ((e as DOMException).name !== 'AbortError') folderError.value = (e as Error).message
+  }
+}
 
 async function add() {
   await addConnection({
@@ -33,10 +46,19 @@ async function add() {
   </select>
   <p class="row">
     <button @click="adding = !adding">{{ adding ? 'Cancel' : 'Connect GitHub repo' }}</button>
+    <button
+      v-if="folderPickerSupported()"
+      data-test="connect-folder"
+      title="Read and write a blog checkout on this computer"
+      @click="addFolder"
+    >
+      Connect local folder
+    </button>
     <button v-if="connection.kind !== 'standalone'" @click="deleteConnection(connection.id)">
       Remove
     </button>
   </p>
+  <p v-if="folderError" class="warn">{{ folderError }}</p>
   <form v-if="adding" @submit.prevent="add">
     <label>
       Owner
@@ -46,7 +68,9 @@ async function add() {
     <label>
       Repo
       <input v-model="form.repo" required placeholder="slowglobe" />
-      <small class="hint">The blog repository name, e.g. the "slowglobe" in github.com/owner/slowglobe.</small>
+      <small class="hint"
+        >The blog repository name, e.g. the "slowglobe" in github.com/owner/slowglobe.</small
+      >
     </label>
     <label>
       Branch
@@ -63,8 +87,8 @@ async function add() {
         placeholder="github_pat_…"
       />
       <small class="hint">
-        Create one at GitHub → Settings → Developer settings → Fine-grained tokens. Limit it to
-        this repo with the Contents: Read-only permission.
+        Create one at GitHub → Settings → Developer settings → Fine-grained tokens. Limit it to this
+        repo with the Contents: Read-only permission.
       </small>
     </label>
     <p class="muted">The token is stored only in this browser.</p>

@@ -27,11 +27,18 @@ export interface StandaloneConnection extends ConnectionBase {
 /** Read-only view of a blog checkout, enough to export a trip into it correctly. */
 export interface BlogSource {
   readText(path: string): Promise<string | undefined>
+  readBinary(path: string): Promise<Blob | undefined>
   /** Commit of the blog's `engine` submodule. */
   engineCommit(): Promise<string | undefined>
   /** Every file path in the repo, `/`-separated, no leading slash. */
   listPaths(): Promise<string[]>
 }
+
+/** A source the editor can also write trip files into (a local checkout). */
+export interface BlogWriter {
+  writeFile(path: string, data: string | Uint8Array | Blob): Promise<void>
+}
+export const isWriter = (s: BlogSource): s is BlogSource & BlogWriter => 'writeFile' in s
 
 export interface BlogInfo {
   allTripsSource?: string
@@ -39,6 +46,8 @@ export interface BlogInfo {
   /** Bare image/video names already used by existing trips. */
   existingFileNames: string[]
   existingTripIds: string[]
+  /** Trips whose .ts and .vue are both there, so the editor can open them. */
+  importableTripIds: string[]
 }
 
 export async function readBlogInfo(source: BlogSource): Promise<BlogInfo> {
@@ -49,6 +58,8 @@ export async function readBlogInfo(source: BlogSource): Promise<BlogInfo> {
   ])
   const names = new Set<string>()
   const ids = new Set<string>()
+  const withTs = new Set<string>()
+  const withVue = new Set<string>()
   for (const p of paths) {
     const m = /^trips\/([^/]+)\/(images|videos)\/([^/]+)$/.exec(p)
     if (m) {
@@ -56,12 +67,18 @@ export async function readBlogInfo(source: BlogSource): Promise<BlogInfo> {
       ids.add(m[1]!)
     }
     const t = /^trips\/([^/]+)\/\1\.ts$/.exec(p)
-    if (t) ids.add(t[1]!)
+    if (t) {
+      ids.add(t[1]!)
+      withTs.add(t[1]!)
+    }
+    const v = /^trips\/([^/]+)\/\(Trip[^/]*\)\.vue$/.exec(p)
+    if (v) withVue.add(v[1]!)
   }
   return {
     allTripsSource,
     engineCommit,
     existingFileNames: [...names],
-    existingTripIds: [...ids]
+    existingTripIds: [...ids],
+    importableTripIds: [...withTs].filter((id) => withVue.has(id)).sort()
   }
 }

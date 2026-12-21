@@ -1,9 +1,67 @@
 import type { FeatureCollection, Feature, LineString } from 'geojson'
-import type { Block, EmbedBlock, MapCutoutBlock, MapFollowBlock, MapOrbitBlock } from './types'
+import type {
+  Block,
+  EmbedBlock,
+  MapCutoutBlock,
+  MapFollowBlock,
+  MapOrbitBlock,
+  SgPost,
+  TimelineItem
+} from './types'
 import { featureIndex } from './geometry'
 
 export type PreviewComponent =
   'SGMapCutout' | 'SGMapOrbit' | 'SGMapFollow' | 'SpotifyEmbed' | 'BandcampEmbed'
+
+export interface PreviewTimelineItem {
+  component: 'TLPhoto' | 'TLPhotoPin' | 'TLNote' | 'TLMapWindow'
+  props: Record<string, unknown>
+  text?: string
+}
+
+/** Props for one timeline item, as the transpiler writes them into the .vue. */
+export function timelineItemProps(
+  item: TimelineItem,
+  post: SgPost,
+  geojson: FeatureCollection
+): PreviewTimelineItem {
+  switch (item.kind) {
+    case 'photo':
+      return {
+        component: 'TLPhoto',
+        props: drop({
+          filename: post.media[item.media]?.file ?? '',
+          span: item.span,
+          aspect: item.aspect,
+          caption: item.caption,
+          attachment: item.attachment
+        })
+      }
+    case 'pin':
+      return {
+        component: 'TLPhotoPin',
+        props: drop({
+          filename: post.media[item.media]?.file ?? '',
+          span: item.span,
+          aspect: item.aspect,
+          caption: item.caption,
+          coords: item.coords
+        })
+      }
+    case 'note':
+      return {
+        component: 'TLNote',
+        props: drop({ span: item.span, date: item.date, attachment: item.attachment }),
+        text: item.text
+      }
+    case 'map': {
+      const cut = previewPropsFor({ id: 'b_tl', type: 'mapCutout', ...item } as Block, geojson)
+      const { weather: _w, ...rest } = cut?.props ?? {}
+      void _w
+      return { component: 'TLMapWindow', props: { ...rest, span: item.span } }
+    }
+  }
+}
 
 export interface PreviewMapProps {
   component: PreviewComponent

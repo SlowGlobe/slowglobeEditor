@@ -1,7 +1,7 @@
-import type { BlogSource } from './types'
+import type { BlogSource, BlogWriter } from './types'
 
 /** Reads a local blog checkout through the File System Access API (desktop Chrome or Edge). */
-export class FolderSource implements BlogSource {
+export class FolderSource implements BlogSource, BlogWriter {
   constructor(private root: FileSystemDirectoryHandle) {}
 
   private async dirAt(path: string[]) {
@@ -18,6 +18,32 @@ export class FolderSource implements BlogSource {
     } catch (e) {
       if ((e as DOMException).name === 'NotFoundError') return undefined
       throw e
+    }
+  }
+
+  async readBinary(path: string) {
+    const parts = path.split('/')
+    try {
+      const dir = await this.dirAt(parts.slice(0, -1))
+      return await (await dir.getFileHandle(parts.at(-1)!)).getFile()
+    } catch (e) {
+      if ((e as DOMException).name === 'NotFoundError') return undefined
+      throw e
+    }
+  }
+
+  /** Create or replace a file, making any missing folders on the way. */
+  async writeFile(path: string, data: string | Uint8Array | Blob) {
+    const parts = path.split('/')
+    let dir = this.root
+    for (const part of parts.slice(0, -1))
+      dir = await dir.getDirectoryHandle(part, { create: true })
+    const handle = await dir.getFileHandle(parts.at(-1)!, { create: true })
+    const out = await handle.createWritable()
+    try {
+      await out.write(data as FileSystemWriteChunkType)
+    } finally {
+      await out.close()
     }
   }
 

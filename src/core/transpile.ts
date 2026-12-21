@@ -18,6 +18,8 @@ import {
   type MediaId,
   type OutputFile,
   type SgPost,
+  type TimelineBlock,
+  type TimelineItem,
   type TripFiles
 } from './types'
 
@@ -76,6 +78,50 @@ function revealValue(reveal: NonNullable<MapCutoutBlock['reveal']>) {
     : { index: reveal.order, onlyCurrent: reveal.onlyCurrent }
 }
 
+/** The attributes SGMapCutout and TLMapWindow share, in the order they are written. */
+function cutoutAttrs(ctx: Ctx, b: Pick<MapCutoutBlock, 'fit' | 'reveal' | 'camera' | 'satellite'>) {
+  let attrs = ''
+  if (b.fit) attrs += ' :fit-bounds-geometry="geom"'
+  if (b.fit && b.fit !== 'all')
+    attrs += bind(
+      'fitOnlyToIndexes',
+      b.fit.features.map((id) => featureIndex(ctx.geojson, id))
+    )
+  if (b.reveal !== undefined) attrs += bind('reveal', revealValue(b.reveal))
+  return (
+    attrs +
+    bind('center', b.camera?.center) +
+    bind('zoom', b.camera?.zoom) +
+    bind('pitch', b.camera?.pitch) +
+    bind('bearing', b.camera?.bearing) +
+    bind('satellite', b.satellite)
+  )
+}
+
+/** A plain string attribute: `name="value"`. Skips undefined and empty values. */
+function str(name: string, value: string | undefined) {
+  if (!value) return ''
+  return ` ${name}="${value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`
+}
+
+function emitTimelineItem(ctx: Ctx, item: TimelineItem): string {
+  const use = (name: string) => ctx.components.add(name)
+  switch (item.kind) {
+    case 'photo':
+      use('TLPhoto')
+      return `<TLPhoto${str('filename', mediaFile(ctx, item.media))}${bind('span', item.span)}${str('aspect', item.aspect)}${str('caption', item.caption)}${str('attachment', item.attachment)} />`
+    case 'pin':
+      use('TLPhotoPin')
+      return `<TLPhotoPin${str('filename', mediaFile(ctx, item.media))}${bind('span', item.span)}${str('aspect', item.aspect)}${str('caption', item.caption)}${bind('coords', item.coords)} />`
+    case 'note':
+      use('TLNote')
+      return `<TLNote${bind('span', item.span)}${str('date', item.date)}${str('attachment', item.attachment)}>${escapeText(item.text)}</TLNote>`
+    case 'map':
+      use('TLMapWindow')
+      return `<TLMapWindow${bind('span', item.span)}${cutoutAttrs(ctx, item)} />`
+  }
+}
+
 function toIdentifier(label: string | undefined, fallback: string, taken: Set<string>) {
   let base = (label ?? '')
     .replace(/[^A-Za-z0-9]+(.)?/g, (_, c: string | undefined) => (c ? c.toUpperCase() : ''))
@@ -127,22 +173,12 @@ function emitBlock(ctx: Ctx, block: KnownBlock): string {
     case 'mapCutout': {
       use('SGMapCutout')
       const b: MapCutoutBlock = block
-      let attrs = ''
-      if (b.fit) attrs += ' :fit-bounds-geometry="geom"'
-      if (b.fit && b.fit !== 'all')
-        attrs += bind(
-          'fitOnlyToIndexes',
-          b.fit.features.map((id) => featureIndex(ctx.geojson, id))
-        )
-      if (b.reveal !== undefined) attrs += bind('reveal', revealValue(b.reveal))
-      attrs +=
-        bind('center', b.camera?.center) +
-        bind('zoom', b.camera?.zoom) +
-        bind('pitch', b.camera?.pitch) +
-        bind('bearing', b.camera?.bearing) +
-        bind('satellite', b.satellite) +
-        bind('weather', b.weather)
-      return `<SGMapCutout${attrs} />`
+      return `<SGMapCutout${cutoutAttrs(ctx, b)}${bind('weather', b.weather)} />`
+    }
+    case 'timeline': {
+      use('SGTimeline')
+      const b: TimelineBlock = block
+      return `<SGTimeline>\n${b.items.map((i) => emitTimelineItem(ctx, i)).join('\n')}\n</SGTimeline>`
     }
     case 'mapOrbit': {
       use('SGMapOrbit')

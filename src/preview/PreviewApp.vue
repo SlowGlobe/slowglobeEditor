@@ -1,10 +1,25 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  provide,
+  ref,
+  shallowRef,
+  watch,
+  type Component
+} from 'vue'
 import SGHeader from '@/components/SGHeader.vue'
 import SGText from '@/components/SGText.vue'
 import SGGallery from '@/components/SGGallery.vue'
 import SGPhoto from '@/components/SGPhoto.vue'
 import SGDayBreak from '@/components/SGDayBreak.vue'
+import SGTimeline from '@/components/timeline/SGTimeline.vue'
+import TLPhoto from '@/components/timeline/TLPhoto.vue'
+import TLPhotoPin from '@/components/timeline/TLPhotoPin.vue'
+import TLNote from '@/components/timeline/TLNote.vue'
+import TLMapWindow from '@/components/timeline/TLMapWindow.vue'
 import SGMapCutout from '@/components/SGMapCutout.vue'
 import SGMapOrbit from '@/components/SGMapOrbit.vue'
 import SGMapFollow from '@/components/SGMapFollow.vue'
@@ -21,7 +36,12 @@ import {
 } from '@/functions/map'
 import { vIntersectionObserver } from '@vueuse/components'
 import type { Trip } from '@/functions/trips'
-import { previewPropsFor } from '../core/previewProps'
+import { previewPropsFor, timelineItemProps } from '../core/previewProps'
+import type { TimelineBlock } from '../core/types'
+
+const TIMELINE_COMPONENTS: Record<string, Component> = { TLPhoto, TLPhotoPin, TLNote, TLMapWindow }
+const timelineItems = (b: TimelineBlock) =>
+  b.items.map((item) => timelineItemProps(item, state.value!.post, state.value!.geojson))
 import { tripIdSymbol } from '@/functions/classes'
 import { setSgContent } from '@/functions/sgContent'
 import { resolveGalleryList } from '../core/gallery'
@@ -52,7 +72,7 @@ const readyTimer = setInterval(() => {
 }, 100)
 onUnmounted(() => clearInterval(readyTimer))
 const MAP_COMPONENTS = { SGMapCutout, SGMapOrbit, SGMapFollow, SpotifyEmbed, BandcampEmbed }
-const isMapish = (type: string) => /^map|^embed$/.test(type)
+const isMapish = (type: string) => /^map|^embed$|^timeline$/.test(type)
 // What DetailView does on the blog: whenever the top of the post is in view, go back to the trip's
 // overview and show its tracks, undoing whatever a map block further down did.
 const { showHikingLayers } = useHikingLayers()
@@ -68,7 +88,8 @@ function onTopTrigger([entry]: IntersectionObserverEntry[]) {
 const mapBlocks = computed(() => {
   const out: Record<string, ReturnType<typeof previewPropsFor>> = {}
   for (const b of state.value?.post.blocks ?? [])
-    if (isMapish(b.type)) out[b.id] = previewPropsFor(b, state.value!.geojson)
+    if (isMapish(b.type) && b.type !== 'timeline')
+      out[b.id] = previewPropsFor(b, state.value!.geojson)
   return out
 })
 provide(tripIdSymbol, ref('draft'))
@@ -176,6 +197,18 @@ watch(
           :list="listFor(b)"
         />
         <SGDayBreak v-else-if="b.type === 'dayBreak'" />
+        <template v-else-if="b.type === 'timeline'">
+          <div v-if="!mapReady" class="placeholder">Loading the map…</div>
+          <SGTimeline v-else :key="state!.geoKey + Object.keys(state!.media).join()">
+            <component
+              :is="TIMELINE_COMPONENTS[it.component]"
+              v-for="(it, n) in timelineItems(b as TimelineBlock)"
+              :key="n + JSON.stringify(it.props)"
+              v-bind="it.props"
+              >{{ it.text }}</component
+            >
+          </SGTimeline>
+        </template>
         <template v-else-if="mapBlocks[b.id]">
           <div v-if="!mapReady" class="placeholder">Loading the map…</div>
           <div v-else-if="mapBlocks[b.id]!.problem" class="placeholder">

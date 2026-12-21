@@ -9,7 +9,7 @@ export interface ComponentInfo {
 }
 
 export const COMPONENTS: Record<string, ComponentInfo> = {
-  DetailView: { path: '@/components/DetailView.vue' },
+  DetailView: { path: '@/components/DetailView.vue', props: ['reveal', 'weather'] },
   SGHeader: { path: '@/components/SGHeader.vue' },
   SGGallery: {
     path: '@/components/SGGallery.vue',
@@ -61,11 +61,31 @@ export const COMPONENTS: Record<string, ComponentInfo> = {
   SpotifyEmbed: { path: '@/components/SpotifyEmbed.vue', props: ['url', 'small', 'darkMode'] },
   BandcampEmbed: { path: '@/components/BandcampEmbed.vue' },
   SGTimeline: { path: '@/components/timeline/SGTimeline.vue' },
-  TLPhoto: { path: '@/components/timeline/TLPhoto.vue' },
-  TLNote: { path: '@/components/timeline/TLNote.vue' },
-  TLMapWindow: { path: '@/components/timeline/TLMapWindow.vue' },
-  TLPhotoPin: { path: '@/components/timeline/TLPhotoPin.vue' },
-  TLPhotoLine: { path: '@/components/timeline/TLPhotoLine.vue' }
+  TLPhoto: {
+    path: '@/components/timeline/TLPhoto.vue',
+    props: ['filename', 'span', 'aspect', 'caption', 'attachment']
+  },
+  TLNote: { path: '@/components/timeline/TLNote.vue', props: ['date', 'span', 'attachment'] },
+  TLMapWindow: {
+    path: '@/components/timeline/TLMapWindow.vue',
+    props: [
+      'fitBoundsGeometry',
+      'center',
+      'zoom',
+      'pitch',
+      'bearing',
+      'fitOnlyToIndexes',
+      'reveal',
+      'satellite',
+      'span'
+    ]
+  },
+  TLPhotoPin: {
+    path: '@/components/timeline/TLPhotoPin.vue',
+    props: ['filename', 'span', 'aspect', 'caption', 'coords']
+  },
+  // Used inside TLPhotoPin; posts don't normally place it themselves.
+  TLPhotoLine: { path: '@/components/timeline/TLPhotoLine.vue', props: ['coords'] }
 }
 
 export const COMPONENT_ORDER = Object.keys(COMPONENTS)

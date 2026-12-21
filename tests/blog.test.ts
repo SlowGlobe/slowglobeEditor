@@ -68,10 +68,12 @@ describe('readBlogInfo', () => {
   it('collects trip ids, taken file names, allTrips and the engine commit', async () => {
     const source: BlogSource = {
       readText: async () => 'allTrips text',
+      readBinary: async () => undefined,
       engineCommit: async () => 'abc1234',
       listPaths: async () => [
         'trips/allTrips.ts',
         'trips/demoTrip/demoTrip.ts',
+        'trips/demoTrip/(TripDemotrip).vue',
         'trips/demoTrip/images/a.jpg',
         'trips/other/videos/o_b.m4v',
         'trips/other/images/source_files/skip.jpg',
@@ -82,7 +84,8 @@ describe('readBlogInfo', () => {
       allTripsSource: 'allTrips text',
       engineCommit: 'abc1234',
       existingFileNames: ['a.jpg', 'o_b.m4v'],
-      existingTripIds: ['demoTrip', 'other']
+      existingTripIds: ['demoTrip', 'other'],
+      importableTripIds: ['demoTrip']
     })
   })
 })

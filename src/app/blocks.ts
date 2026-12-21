@@ -41,6 +41,8 @@ export function newBlock(type: string): Block {
       return { id, type, feature: newFeatureId(), follow: true }
     case 'embed':
       return { id, type, provider: 'spotify', url: '' }
+    case 'timeline':
+      return { id, type, items: [] }
     case 'raw':
       return { id, type, vue: '' }
     default:

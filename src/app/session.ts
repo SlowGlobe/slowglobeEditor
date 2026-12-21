@@ -12,8 +12,24 @@ import {
   setActiveConnectionId,
   STANDALONE
 } from '../blog/connections'
-import { readBlogInfo, type BlogConnection, type BlogInfo, type BlogSource } from '../blog/types'
+import {
+  isWriter,
+  readBlogInfo,
+  type BlogConnection,
+  type BlogInfo,
+  type BlogSource
+} from '../blog/types'
 import { GithubSource } from '../blog/github'
+import { FolderSource } from '../blog/folder'
+import { readTrip } from '../blog/importTrip'
+import { loadHandle, hasPermission, requestPermission, saveHandle } from '../blog/folderHandles'
+import {
+  findConflicts,
+  hashTracked,
+  rememberHashes,
+  trackedPaths,
+  type Conflict
+} from '../core/sync'
 import { toTripFiles } from '../core/transpile'
 import { zipTripFiles } from '../export/zip'
 import type { SgPost } from '../core/types'
@@ -47,9 +63,43 @@ function makeStore(conn: BlogConnection): DraftStore {
   return new LocalStore({ blogId: conn.id, blobs, makeThumbnail })
 }
 
-function sourceFor(conn: BlogConnection): BlogSource | undefined {
+/** Set when a folder connection exists but the browser wants the user to allow access again. */
+export const needsFolderPermission = ref(false)
+
+async function sourceFor(conn: BlogConnection): Promise<BlogSource | undefined> {
+  needsFolderPermission.value = false
   if (conn.kind === 'github') return new GithubSource(conn)
+  if (conn.kind === 'folder') {
+    const handle = await loadHandle(conn.handleKey)
+    if (!handle) throw new Error('The blog folder is no longer remembered; connect it again')
+    if (!(await hasPermission(handle))) {
+      needsFolderPermission.value = true
+      throw new Error('Allow access to the blog folder to continue')
+    }
+    return new FolderSource(handle)
+  }
   return undefined
+}
+
+/** Run from a click: the browser only shows its permission prompt after a user gesture. */
+export async function allowFolderAccess() {
+  const conn = connection.value
+  if (conn.kind !== 'folder') return
+  const handle = await loadHandle(conn.handleKey)
+  if (handle && (await requestPermission(handle))) await refreshBlogInfo()
+}
+
+/** Pick a local blog checkout. Chromium only; the handle is remembered across visits. */
+export async function addFolderConnection() {
+  const picker = (
+    window as unknown as {
+      showDirectoryPicker: (o: { mode: 'readwrite' }) => Promise<FileSystemDirectoryHandle>
+    }
+  ).showDirectoryPicker
+  const handle = await picker.call(window, { mode: 'readwrite' })
+  const id = `folder-${handle.name}`
+  await saveHandle(id, handle)
+  await addConnection({ id, label: `Folder: ${handle.name}`, kind: 'folder', handleKey: id })
 }
 
 export async function refreshPosts() {
@@ -59,9 +109,9 @@ export async function refreshPosts() {
 export async function refreshBlogInfo() {
   blogInfo.value = undefined
   blogError.value = undefined
-  const source = sourceFor(connection.value)
-  if (!source) return
   try {
+    const source = await sourceFor(connection.value)
+    if (!source) return
     blogInfo.value = await readBlogInfo(source)
   } catch (e) {
     blogError.value = (e as Error).message
@@ -130,19 +180,126 @@ export async function closePost() {
   current.post = undefined
 }
 
-export async function exportZip(): Promise<{ bytes: Uint8Array; warnings: string[] } | undefined> {
-  const post = current.post
-  if (!post) return
+async function generate(withMedia: boolean) {
+  const post = current.post!
   await autosaver.flush()
-  const { files, warnings } = await toTripFiles(post, current.geojson, {
+  return await toTripFiles(post, current.geojson, {
     allTripsSource: blogInfo.value?.allTripsSource ?? '',
     existingFileNames: blogInfo.value?.existingFileNames.filter(
       // Files from this trip's own earlier export are not collisions.
-      (n) => !Object.values(post.media).some((m) => m.file === n) || false
+      (n) => !Object.values(post.media).some((m) => m.file === n)
     ),
-    getMedia: (id) => store.value.getMedia(id, 'original')
+    getMedia: withMedia ? (id) => store.value.getMedia(id, 'original') : undefined
   })
-  return { bytes: await zipTripFiles(files), warnings }
+}
+
+/** Remember what we just wrote, so the next export can tell if the blog's copy was edited since. */
+function recordSync(files: Map<string, unknown>) {
+  const post = current.post
+  if (!post) return
+  const texts = new Map<string, string | undefined>()
+  for (const p of trackedPaths(post.trip.id)) {
+    const f = files.get(p)
+    if (typeof f === 'string') texts.set(p, f)
+  }
+  post.sync = { files: rememberHashes(post.sync?.files, hashTracked(post.trip.id, texts)) }
+}
+
+/**
+ * Files in the blog that an export would overwrite and that were changed there since this draft
+ * last imported or exported them. Empty when there is no blog to compare with.
+ */
+export async function checkOverwrite(): Promise<Conflict[]> {
+  const post = current.post
+  if (!post) return []
+  const source = await sourceFor(connection.value)
+  if (!source) return []
+  const { files } = await generate(false)
+  const remote = new Map<string, string | undefined>()
+  for (const p of trackedPaths(post.trip.id)) remote.set(p, await source.readText(p))
+  return findConflicts(post.trip.id, files, remote, post.sync?.files)
+}
+
+export async function exportZip(): Promise<{ bytes: Uint8Array; warnings: string[] } | undefined> {
+  if (!current.post) return
+  const { files, warnings } = await generate(true)
+  const bytes = await zipTripFiles(files)
+  recordSync(files)
+  return { bytes, warnings }
+}
+
+/** Write the trip straight into a connected local checkout. New photos only: existing ones stay. */
+export async function writeToFolder(): Promise<
+  { written: string[]; warnings: string[] } | undefined
+> {
+  if (!current.post) return
+  const source = await sourceFor(connection.value)
+  if (!source || !isWriter(source)) throw new Error('Connect a local blog folder to write into it')
+  const { files, warnings } = await generate(true)
+  const have = new Set(await source.listPaths())
+  const written: string[] = []
+  for (const [path, data] of files) {
+    if (/\/(images|videos)\//.test(path) && have.has(path)) continue
+    await source.writeFile(path, data)
+    written.push(path)
+  }
+  recordSync(files)
+  await refreshBlogInfo()
+  return { written, warnings }
+}
+
+// --- Importing a trip from the blog ---------------------------------------------------------
+
+export const importReport = ref<{ tripId: string; warnings: string[] }>()
+
+/** Open a trip that already exists in the blog as an editable draft. */
+export async function importTrip(tripId: string) {
+  const source = await sourceFor(connection.value)
+  if (!source) throw new Error('Connect a blog to import from it')
+  await closePost()
+  const imported = await readTrip(source, tripId, { engine: blogInfo.value?.engineCommit })
+  const progress: ImportProgress = reactive({
+    total: imported.mediaPaths.size,
+    done: 0,
+    failed: []
+  })
+  importProgress.value = progress
+
+  if (posts.value.some((p) => p.id === tripId)) await store.value.deletePost(tripId)
+  const queue = [...imported.mediaPaths]
+  const worker = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const [id, path] = next
+      const item = imported.post.media[id]!
+      try {
+        const blob = await source.readBinary(path)
+        if (!blob) throw new Error('not found')
+        const meta = await readPhotoMeta(blob)
+        // Capture time only. GPS from EXIF would put photos on the map that the author never placed there.
+        if (meta.takenAt) item.takenAt = meta.takenAt
+        const size = item.kind === 'image' ? await imageSize(blob) : undefined
+        if (size) Object.assign(item, size)
+        await store.value.putMedia(id, blob)
+      } catch (e) {
+        progress.failed.push(`${item.file}: ${(e as Error).message}`)
+      }
+      progress.done++
+    }
+  }
+  await Promise.all([worker(), worker(), worker()])
+
+  current.geojson = imported.geojson
+  current.post = imported.post
+  current.rev = 0
+  await autosaver.flush()
+  autosaver.schedule()
+  await autosaver.flush()
+  await refreshPosts()
+  importReport.value = {
+    tripId,
+    warnings: [...imported.warnings, ...progress.failed.map((f) => `Could not fetch ${f}`)]
+  }
+  importProgress.value = undefined
 }
 
 export const engineMismatch = computed(() => {
