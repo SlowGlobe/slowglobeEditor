@@ -1,0 +1,9 @@
+{
+  // Static hosting: Cloudflare serves the built site from ./dist. `npm run build` creates it.
+  // "name" must match the Worker's name in the Cloudflare dashboard.
+  "name": "slowglobe-editor",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}
